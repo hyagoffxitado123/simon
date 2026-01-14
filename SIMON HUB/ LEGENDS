@@ -1,0 +1,293 @@
+--==================================================
+-- SIMON HUB / LEGENDS | FINAL VERSION (BLACK GUI + RGB OUTLINE)
+--==================================================
+
+-- SERVICES
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+
+local LP = Players.LocalPlayer
+
+--==================================================
+-- STATES
+--==================================================
+local speedOn = false
+local jumpOn = false
+local aimbotOn = false
+local espOn = false
+local guiOpen = true
+
+local DEFAULT_SPEED = 16
+local BOOST_SPEED = 27
+local DEFAULT_JUMP = 50
+local BOOST_JUMP = 70
+local ESP_RADIUS = 400
+
+--==================================================
+-- CHARACTER
+--==================================================
+local Character, Humanoid, HRP
+
+local function onCharacter(char)
+	Character = char
+	Humanoid = char:WaitForChild("Humanoid")
+	HRP = char:WaitForChild("HumanoidRootPart")
+	Humanoid.UseJumpPower = true
+	Humanoid.WalkSpeed = DEFAULT_SPEED
+	Humanoid.JumpPower = DEFAULT_JUMP
+end
+
+if LP.Character then onCharacter(LP.Character) end
+LP.CharacterAdded:Connect(onCharacter)
+
+--==================================================
+-- GUI (BLACK + RGB OUTLINE)
+--==================================================
+local Gui = Instance.new("ScreenGui", LP.PlayerGui)
+Gui.Name = "SimonHubLegends"
+Gui.ResetOnSpawn = false
+
+local Main = Instance.new("Frame", Gui)
+Main.Size = UDim2.new(0,450,0,380)
+Main.Position = UDim2.new(0.5,-225,0.5,-190)
+Main.BackgroundColor3 = Color3.fromRGB(0,0,0)
+Main.Active = true
+Main.Draggable = true
+Main.BorderSizePixel = 0
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0,16)
+
+-- RGB OUTLINE
+local Stroke = Instance.new("UIStroke", Main)
+Stroke.Thickness = 3
+Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+task.spawn(function()
+	while task.wait() do
+		Stroke.Color = Color3.fromHSV((tick() % 5) / 5, 1, 1)
+	end
+end)
+
+-- TITLE
+local Title = Instance.new("TextLabel", Main)
+Title.Size = UDim2.new(1,0,0,50)
+Title.BackgroundTransparency = 1
+Title.Text = "SIMON HUB / LEGENDS"
+Title.Font = Enum.Font.GothamBlack
+Title.TextSize = 22
+Title.TextColor3 = Color3.fromRGB(255,255,255)
+
+-- CONTAINER
+local Container = Instance.new("Frame", Main)
+Container.Size = UDim2.new(1,0,1,-60)
+Container.Position = UDim2.new(0,0,0,60)
+Container.BackgroundTransparency = 1
+
+local Layout = Instance.new("UIListLayout", Container)
+Layout.Padding = UDim.new(0,12)
+Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+-- BUTTONS
+local function makeButton(text)
+	local b = Instance.new("TextButton", Container)
+	b.Size = UDim2.new(0.85,0,0,45)
+	b.Text = text
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 17
+	b.TextColor3 = Color3.fromRGB(255,255,255)
+	b.BackgroundColor3 = Color3.fromRGB(15,15,15)
+	b.BorderSizePixel = 0
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0,12)
+
+	local s = Instance.new("UIStroke", b)
+	s.Thickness = 1
+	s.Color = Color3.fromRGB(50,50,50)
+	return b
+end
+
+local function toggle(btn,state)
+	state = not state
+	btn.BackgroundColor3 = state and Color3.fromRGB(30,30,30) or Color3.fromRGB(15,15,15)
+	return state
+end
+
+local BtnSpeed = makeButton("⚡ SPEED [Z]")
+local BtnJump  = makeButton("🦘 JUMP [X]")
+local BtnAim   = makeButton("🎯 AIMBOT [V]")
+local BtnESP   = makeButton("👁️ ESP RGB [B]")
+
+--==================================================
+-- SPEED + JUMP
+--==================================================
+RunService.RenderStepped:Connect(function()
+	if not Humanoid or not HRP then return end
+	Humanoid.JumpPower = jumpOn and BOOST_JUMP or DEFAULT_JUMP
+	if speedOn then
+		local dir = Humanoid.MoveDirection
+		if dir.Magnitude > 0 then
+			HRP.AssemblyLinearVelocity = Vector3.new(
+				dir.Unit.X * BOOST_SPEED,
+				HRP.AssemblyLinearVelocity.Y,
+				dir.Unit.Z * BOOST_SPEED
+			)
+		end
+	end
+end)
+
+--==================================================
+-- AIMBOT
+--==================================================
+local function getClosestPlayer()
+	if not HRP then return nil end
+	local closest, dist = nil, math.huge
+	for _,p in pairs(Players:GetPlayers()) do
+		if p ~= LP and p.Character then
+			local head = p.Character:FindFirstChild("Head")
+			local hum = p.Character:FindFirstChild("Humanoid")
+			if head and hum and hum.Health > 0 then
+				local d = (HRP.Position - head.Position).Magnitude
+				if d < dist then
+					dist = d
+					closest = head
+				end
+			end
+		end
+	end
+	return closest
+end
+
+RunService.RenderStepped:Connect(function()
+	if aimbotOn then
+		local head = getClosestPlayer()
+		if head then
+			Camera.CFrame = CFrame.new(Camera.CFrame.Position, head.Position)
+		end
+	end
+end)
+
+--==================================================
+-- ESP RGB (ONE PER PLAYER)
+--==================================================
+local ESPObjects = {}
+
+local function getRGB()
+	return Color3.fromHSV((tick() % 5) / 5, 1, 1)
+end
+
+local function createESP(plr)
+	if ESPObjects[plr] then return end
+	ESPObjects[plr] = {
+		Line = Drawing.new("Line"),
+		Box  = Drawing.new("Square"),
+		Name = Drawing.new("Text")
+	}
+	local e = ESPObjects[plr]
+	e.Line.Thickness = 2
+	e.Box.Thickness = 2
+	e.Box.Filled = false
+	e.Name.Center = true
+	e.Name.Outline = true
+	e.Name.Size = 18
+	e.Name.Text = plr.Name
+end
+
+local function removeESP(plr)
+	if ESPObjects[plr] then
+		for _,o in pairs(ESPObjects[plr]) do o:Remove() end
+		ESPObjects[plr] = nil
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	if not espOn then
+		for plr in pairs(ESPObjects) do removeESP(plr) end
+		return
+	end
+
+	if not HRP then return end
+	local rgb = getRGB()
+
+	for _,plr in pairs(Players:GetPlayers()) do
+		if plr ~= LP and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			local char = plr.Character
+			local hrp = char.HumanoidRootPart
+			local hum = char:FindFirstChild("Humanoid")
+			local head = char:FindFirstChild("Head")
+
+			if hum and hum.Health > 0 and (HRP.Position - hrp.Position).Magnitude <= ESP_RADIUS then
+				createESP(plr)
+				local e = ESPObjects[plr]
+
+				-- LINE
+				local p1,v1 = Camera:WorldToViewportPoint(HRP.Position)
+				local p2,v2 = Camera:WorldToViewportPoint(hrp.Position)
+				e.Line.Visible = v1 and v2
+				if e.Line.Visible then
+					e.Line.From = Vector2.new(p1.X,p1.Y)
+					e.Line.To   = Vector2.new(p2.X,p2.Y)
+					e.Line.Color = rgb
+				end
+
+				-- BOX
+				local cf,size = char:GetBoundingBox()
+				local minX,minY = math.huge,math.huge
+				local maxX,maxY = -math.huge,-math.huge
+				for x=-1,1,2 do
+					for y=-1,1,2 do
+						for z=-1,1,2 do
+							local c = cf * Vector3.new(size.X/2*x,size.Y/2*y,size.Z/2*z)
+							local s,v = Camera:WorldToViewportPoint(c)
+							if v then
+								minX = math.min(minX,s.X)
+								minY = math.min(minY,s.Y)
+								maxX = math.max(maxX,s.X)
+								maxY = math.max(maxY,s.Y)
+							end
+						end
+					end
+				end
+				e.Box.Visible = minX < maxX
+				if e.Box.Visible then
+					e.Box.Position = Vector2.new(minX,minY)
+					e.Box.Size = Vector2.new(maxX-minX,maxY-minY)
+					e.Box.Color = rgb
+				end
+
+				-- NAME
+				if head then
+					local hp,vis = Camera:WorldToViewportPoint(head.Position + Vector3.new(0,1.5,0))
+					e.Name.Visible = vis
+					if vis then
+						e.Name.Position = Vector2.new(hp.X,hp.Y)
+						e.Name.Color = rgb
+					end
+				end
+			else
+				removeESP(plr)
+			end
+		else
+			removeESP(plr)
+		end
+	end
+end)
+
+--==================================================
+-- BINDS
+--==================================================
+BtnSpeed.MouseButton1Click:Connect(function() speedOn = toggle(BtnSpeed,speedOn) end)
+BtnJump.MouseButton1Click:Connect(function() jumpOn = toggle(BtnJump,jumpOn) end)
+BtnAim.MouseButton1Click:Connect(function() aimbotOn = toggle(BtnAim,aimbotOn) end)
+BtnESP.MouseButton1Click:Connect(function() espOn = toggle(BtnESP,espOn) end)
+
+UserInputService.InputBegan:Connect(function(i,gp)
+	if gp then return end
+	if i.KeyCode == Enum.KeyCode.Z then speedOn = toggle(BtnSpeed,speedOn) end
+	if i.KeyCode == Enum.KeyCode.X then jumpOn = toggle(BtnJump,jumpOn) end
+	if i.KeyCode == Enum.KeyCode.V then aimbotOn = toggle(BtnAim,aimbotOn) end
+	if i.KeyCode == Enum.KeyCode.B then espOn = toggle(BtnESP,espOn) end
+	if i.KeyCode == Enum.KeyCode.F then
+		guiOpen = not guiOpen
+		Main.Visible = guiOpen
+	end
+end)
